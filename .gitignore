@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.tgz
+*.log
+.env
+.env.*
+.npmrc
+audio-plugin.json
+opencode.json
+opencode.jsonc
+.DS_Store
+Thumbs.db

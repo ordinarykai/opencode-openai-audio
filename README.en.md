@@ -1,0 +1,90 @@
+# opencode-openai-audio
+
+[简体中文](README.md) | English · [MIT](LICENSE)
+
+`listen_audio` lets OpenCode transcribe, summarize or answer questions about a local recording or video soundtrack. The audio and your prompt go to **your configured provider**. Only text goes back into the conversation. Choose a trusted endpoint that accepts `input_audio` in OpenAI-compatible Chat Completions.
+
+## Install
+
+Use Node.js 22.14 or later and npm. The package targets OpenCode 1.18.29+ with object entrypoints and the OpenCode 2.5.1 plugin API. MP3 and WAV work directly. For M4A, AAC, OGG, FLAC, MP4 and other formats, install `ffmpeg` on the OpenCode server's `PATH`.
+
+```sh
+npx opencode-openai-audio
+# Equivalent command
+npx opencode-openai-audio init
+```
+
+Enter your base URL including any required prefix such as `/v1`, the API key and a model ID. The client appends `/chat/completions`. The installer masks typed keys and stores them locally in plain text. For an environment reference on first install, set `OPENAI_API_KEY` and press Enter at the key prompt. Local servers without authentication may omit the key. Run `npx opencode-openai-audio init --yes` to use saved settings and environment defaults without prompts.
+
+The installer updates `~/.config/opencode/opencode.jsonc` and `~/.config/opencode/audio-plugin.json`. It respects `XDG_CONFIG_HOME`, uses `opencode.json` when it is the only existing config and preserves comments and version pins across installs.
+
+## Manual registration and settings
+
+Append the package name in a global or project `opencode.jsonc`. OpenCode resolves the package from npm. OpenCode 2 uses this configuration.
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": ["opencode-openai-audio"]
+}
+```
+
+The compatible singular form is `"plugin": ["opencode-openai-audio"]`. Use one array. The installer uses the singular form for a new file and honors an existing plural array. On V2, check `opencode plugin list` and run `/reload` if needed.
+
+Example `audio-plugin.json` with an environment reference
+
+```json
+{
+  "baseURL": "https://relay.example/v1",
+  "apiKey": "{env:OPENAI_API_KEY}",
+  "model": "your-audio-model-id"
+}
+```
+
+Replace the example URL and model with values from your provider. Each field resolves independently, from highest to lowest priority.
+
+| Field | Resolution order |
+| --- | --- |
+| `model` | Tool override → audio settings → `OPENAI_AUDIO_MODEL` → `OPENAI_MODEL` → global model |
+| `baseURL` | Audio settings → `OPENAI_BASE_URL` → global provider |
+| `apiKey` | Audio settings → `OPENAI_API_KEY` → global provider at the same URL → no Authorization header |
+
+The fallback reads the global `model` as `providerID/modelID` and looks up `provider[id].options` or `providers[id].settings`. It recognizes `{env:NAME}` and model aliases with `modelID` or `id`. A UI-only model change does not update the global file. For OAuth, `{file:...}` or a provider limited to Responses or transcription APIs, configure a compatible endpoint separately.
+
+## Usage
+
+Ask OpenCode to “Use listen_audio on `./meeting.m4a` and list the decisions and action items.” Only `filePath` is required. Paths may be absolute, home-relative or project-relative. By default the tool transcribes speech in the original language and describes significant sounds.
+
+```json
+{
+  "filePath": "./meeting.m4a",
+  "prompt": "Summarize decisions and flag unclear passages.",
+  "model": "your-audio-model-id"
+}
+```
+
+## Troubleshooting
+
+- **400 or 422** — Read the sanitized provider message. Check the gateway and model support `input_audio` in the Chat Completions content array and verify file size and format limits.
+- **401, 403 or 404** — Check the key in the server's environment, model permissions and API prefix. Supply the base URL without `/chat/completions`.
+- **Conversion fails** — Run `ffmpeg -version`, check for an audio track and the `libmp3lame` encoder. Converted audio uses temporary mono 16 kHz MP3 files, removed on success, errors or cancellation.
+- **Large files and timeouts** — The full audio is encoded in memory. Base64 adds roughly one third to the upload size. Trim long audio to fit the provider limit and the five-minute request timeout.
+- **Tool missing** — Check that the npm package has been published, the host version is compatible and the plugin appears in the active configuration. Inspect OpenCode's plugin logs.
+
+## Release
+
+Local checks and packaging
+
+```sh
+npm ci
+npm run check
+npm pack --dry-run
+```
+
+For a first release, run `npm login` and `npm publish --access public`, then configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the GitHub owner, repository and `publish.yml`, with publish permission and no environment name. Alternatively, add a granular publish-capable `NPM_TOKEN` under GitHub Actions secrets to bootstrap from a tag. Use a public GitHub repository for provenance. A matching version tag triggers the build, tests and npm publish. Each version can be published once.
+
+```sh
+# After the initial release, start from a clean main branch
+npm version patch
+git push origin main --follow-tags
+```

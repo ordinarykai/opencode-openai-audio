@@ -1,0 +1,101 @@
+{
+  "name": "opencode-openai-audio",
+  "version": "1.0.0",
+  "description": "Listen to local audio in OpenCode through OpenAI-compatible Chat Completions with input_audio.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "openai-compatible",
+    "input_audio",
+    "ffmpeg",
+    "transcription"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "opencode-openai-audio": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run typecheck && npm run build && npm test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^7.10.1",
+    "jsonc-parser": "^3.3.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@opencode-ai/plugin": "^1.18.29",
+    "@opencode/plugin": "^2.5.1"
+  },
+  "peerDependenciesMeta": {
+    "@opencode-ai/plugin": {
+      "optional": true
+    },
+    "@opencode/plugin": {
+      "optional": true
+    }
+  },
+  "overrides": {
+    "@opencode-ai/plugin": {
+      "cross-spawn": "7.1.2",
+      "effect": "4.1.0",
+      "zod": "$zod"
+    },
+    "@opencode/plugin": {
+      "glob": "14.0.9",
+      "minimatch": "11.0.13",
+      "tar": "8.1.8"
+    },
+    "tsup": {
+      "esbuild": "0.28.2"
+    }
+  },
+  "devDependencies": {
+    "@opencode-ai/plugin": "1.19.6",
+    "@opencode/plugin": "2.5.1",
+    "@types/node": "^22.20.8",
+    "tsup": "^8.5.1",
+    "typescript": "~5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ordinarykai/opencode-openai-audio.git"
+  },
+  "homepage": "https://github.com/ordinarykai/opencode-openai-audio#readme",
+  "bugs": {
+    "url": "https://github.com/ordinarykai/opencode-openai-audio/issues"
+  }
+}
