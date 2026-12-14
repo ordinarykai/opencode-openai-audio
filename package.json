@@ -1,7 +1,7 @@
 {
   "name": "opencode-openai-audio",
-  "version": "1.0.0",
-  "description": "Listen to local audio in OpenCode through OpenAI-compatible Chat Completions with input_audio.",
+  "version": "2.0.0",
+  "description": "Listen to local audio in OpenCode with inline audio input through the OpenAI Responses API.",
   "keywords": [
     "opencode",
     "opencode-plugin",

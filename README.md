@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md) · [MIT](LICENSE)
 
-让 OpenCode 调用 `listen_audio` 理解本地录音、音乐和视频音轨。它把问题和音频一起发到你配置的 OpenAI 兼容 `POST /chat/completions` 接口，主对话只接收文本。音频会离开本机，请选择你信任的服务。模型和中转站都需要支持 `input_audio`。
+让 OpenCode 调用 `listen_audio` 理解本地录音、音乐和视频音轨。插件仅使用 [OpenAI Responses API](https://developers.openai.com/api/docs/guides/audio-understanding)，将问题和音频一起发到你配置的服务，主对话只接收文本。音频会离开本机，请选择你信任的服务。模型和中转站都需要支持通过 `input_audio` 内容项的 `audio_url` 字段传入内嵌音频。
 
 ## 安装
 
@@ -14,7 +14,7 @@ npx opencode-openai-audio
 npx opencode-openai-audio init
 ```
 
-按提示输入 API 根地址（含服务要求的 `/v1` 等前缀）、密钥和模型 ID。请省略末尾的 `/chat/completions`。密钥输入时会遮罩，手动输入的密钥以明文存入本地独立文件。也可以提前设置 `OPENAI_API_KEY`，在密钥提示处直接回车，首次安装会保存环境变量引用。无鉴权的本地接口可留空。
+按提示输入 API 根地址（含服务要求的 `/v1` 等前缀）、密钥和模型 ID。插件会自动追加 `/responses`，例如填写 `https://relay.example/v1` 时会请求 `POST https://relay.example/v1/responses`。密钥输入时会遮罩，手动输入的密钥以明文存入本地独立文件。也可以提前设置 `OPENAI_API_KEY`，在密钥提示处直接回车，首次安装会保存环境变量引用。无鉴权的本地接口可留空。
 
 安装器会更新 `~/.config/opencode/opencode.jsonc` 和 `~/.config/opencode/audio-plugin.json`。若只有 `opencode.json` 则沿用该文件。设置了 `XDG_CONFIG_HOME` 时根目录为 `$XDG_CONFIG_HOME/opencode/`。重复运行会保留已有注释、其他配置和已固定的插件版本。若已设置环境变量，可用 `npx opencode-openai-audio init --yes` 跳过提示，优先保留已有独立配置。
 
@@ -51,7 +51,7 @@ OpenCode 2 原生字段为 `"plugins": ["opencode-openai-audio"]`。两种写法
 | `baseURL` | 独立配置 → `OPENAI_BASE_URL` → 全局 Provider |
 | `apiKey` | 独立配置 → `OPENAI_API_KEY` → 同地址的全局 Provider，缺省时省略鉴权头 |
 
-兜底时根据全局配置 `model` 的 `providerID/modelID` 选择 Provider，支持 `provider[id].options` 和 `providers[id].settings` 中的 `baseURL`、`apiKey` 和 `{env:变量名}`。可解析 `models[别名].modelID` 或 `.id`。仅在会话界面切换模型不会改写全局配置。OAuth 凭据、`{file:...}` 和仅提供 Responses 或转写接口的服务需要另行配置兼容接口。
+兜底时根据全局配置 `model` 的 `providerID/modelID` 选择 Provider，支持 `provider[id].options` 和 `providers[id].settings` 中的 `baseURL`、`apiKey` 和 `{env:变量名}`。可解析 `models[别名].modelID` 或 `.id`。仅在会话界面切换模型不会改写全局配置。若使用 OAuth 凭据、`{file:...}` 或仅提供转写接口的服务，请单独配置可用的 Responses API 地址和凭据。
 
 ## 使用
 
@@ -71,7 +71,8 @@ OpenCode 2 原生字段为 `"plugins": ["opencode-openai-audio"]`。两种写法
 
 | 现象 | 处理方式 |
 | --- | --- |
-| HTTP 400 / 422 | 查看返回的错误摘要。核实模型、网关都接受 `messages[].content[]` 中的 `input_audio`，并检查格式与大小限制。 |
+| HTTP 400 / 422 | 查看返回的错误摘要。确认模型和网关接受 `input[].content[]` 中 `type` 为 `input_audio` 的内容项及其 `audio_url` 数据 URL，并检查格式与大小限制。 |
+| 响应缺少文本 | 确认 `output` 数组里的 `message` 包含 `output_text` 内容。插件只调用 `/responses`，失败时直接报告错误。 |
 | HTTP 401 / 403 / 404 | 确认运行 OpenCode 的进程可以读取密钥，检查模型权限和地址前缀，避免重复拼接接口路径。 |
 | 找不到 ffmpeg 或转换失败 | 运行 `ffmpeg -version`，确认文件有音轨且 ffmpeg 支持 `libmp3lame`。其他格式会临时转为 16 kHz 单声道 MP3，请求结束或失败后删除。 |
 | 文件太大或超时 | 每次请求会在内存中完整编码音频，Base64 约增加三分之一体积。按服务商限制剪短音频，HTTP 超时时间为 5 分钟。 |

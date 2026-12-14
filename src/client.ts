@@ -19,30 +19,35 @@ function errorReason(body: unknown): string {
   return errorReason(item.message ?? item.msg ?? item.error ?? item.detail ?? item.code)
 }
 
-function responseText(body: unknown) {
-  const content = (body as { choices?: { message?: { content?: unknown } }[] } | null)?.choices?.[0]?.message?.content
-  if (typeof content === "string") return content.trim()
-  if (!Array.isArray(content)) return ""
-  return content.filter(part => part?.type === "text" && typeof part.text === "string")
-    .map(part => part.text).join("\n").trim()
+function responseText(output: unknown) {
+  if (!Array.isArray(output)) return ""
+  const text: string[] = []
+  for (const item of output) {
+    if (item?.type !== "message" || !Array.isArray(item.content)) continue
+    for (const part of item.content) {
+      if (part?.type === "output_text" && typeof part.text === "string") text.push(part.text)
+    }
+  }
+  return text.join("\n").trim()
 }
 
 export async function complete(config: AudioConfig, audio: InputAudio, prompt: string, signal: AbortSignal) {
   const { baseURL, apiKey, model } = config
+  const mime = audio.format === "mp3" ? "audio/mpeg" : "audio/wav"
   const timeout = AbortSignal.timeout(300_000)
   let response: Response
   let raw: string
   try {
-    response = await fetch(`${baseURL}/chat/completions`, {
+    response = await fetch(`${baseURL}/responses`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(apiKey && { Authorization: `Bearer ${apiKey}` }) },
       redirect: "error",
       signal: AbortSignal.any([signal, timeout]),
       body: JSON.stringify({
         model,
-        messages: [{ role: "user", content: [
-          { type: "text", text: prompt },
-          { type: "input_audio", input_audio: audio },
+        input: [{ role: "user", content: [
+          { type: "input_text", text: prompt },
+          { type: "input_audio", audio_url: `data:${mime};base64,${audio.data}` },
         ] }],
       }),
     })
@@ -53,16 +58,18 @@ export async function complete(config: AudioConfig, audio: InputAudio, prompt: s
     throw new Error("Audio request failed. Check baseURL, network connectivity and TLS settings.")
   }
 
-  let body: unknown
+  let body: { status?: string, error?: unknown, output?: unknown, incomplete_details?: { reason?: string } } | undefined
   try { body = JSON.parse(raw) } catch { body = undefined }
-  if (!response.ok) {
-    const reason = errorReason(body) || (body === undefined && !/^\s*[<{\[]/.test(raw) ? raw : "")
+  if (!response.ok || body?.error || (body?.status && body.status !== "completed")) {
+    const reason = errorReason(body) || errorReason(body?.incomplete_details?.reason)
+      || (body === undefined && !/^\s*[<{\[]/.test(raw) ? raw : "")
     const detail = safeText(reason, audio, apiKey).replace(/\s+/g, " ").trim().slice(0, 600)
     const hint = [400, 422].includes(response.status)
-      ? " Check that the relay and model support input_audio in Chat Completions and accept this format." : ""
-    throw new Error(`Audio HTTP ${response.status}${detail ? `: ${detail}` : ""}.${hint}`)
+      ? " Check that the relay and model support inline input_audio in the Responses API and accept this format." : ""
+    const failure = response.ok ? "Audio response did not complete" : `Audio HTTP ${response.status}`
+    throw new Error(`${failure}${detail ? `: ${detail}` : ""}.${hint}`)
   }
-  const text = responseText(body)
-  if (!text) throw new Error("No text in choices[0].message.content. Check the relay's Chat Completions response.")
+  const text = responseText(body?.output)
+  if (!text) throw new Error("No text in Responses API output. Expected a message with output_text content.")
   return safeText(text, audio, apiKey)
 }

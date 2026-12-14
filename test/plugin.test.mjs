@@ -12,13 +12,17 @@ const baseTemp = tmpdir()
 const sample = Buffer.from("ID3 local test payload")
 const encoded = sample.toString("base64")
 
+function message(text) {
+  return { type: "message", role: "assistant", content: [{ type: "output_text", text }] }
+}
+
 async function fixture(t) {
   const root = mkdtempSync(join(baseTemp, "audio-test-"))
   const config = join(root, "opencode")
   mkdirSync(config)
   writeFileSync(join(root, "音频.MP3"), sample)
   const requests = []
-  const reply = { status: 200, body: { choices: [{ message: { content: "hello" } }] } }
+  const reply = { status: 200, body: { status: "completed", output: [message("hello")] } }
   const server = createServer(async (req, res) => {
     let body = ""
     for await (const chunk of req) body += chunk
@@ -48,14 +52,14 @@ async function fixture(t) {
   return { root, url, requests, reply, run, settings, global, context }
 }
 
-test("ESM server submits a text + input_audio request with the call-specific model", async (t) => {
+test("ESM server submits inline MP3 to Responses with the call-specific model", async (t) => {
   const { run, settings, requests } = await fixture(t)
   settings({ model: "file-model", apiKey: "file-secret" })
   assert.equal(await run({ prompt: "Summarize", model: "override" }), "hello")
   assert.deepEqual(requests[0], {
-    path: "/custom/v1/chat/completions", auth: "Bearer file-secret",
-    body: { model: "override", messages: [{ role: "user", content: [
-      { type: "text", text: "Summarize" }, { type: "input_audio", input_audio: { data: encoded, format: "mp3" } },
+    path: "/custom/v1/responses", auth: "Bearer file-secret",
+    body: { model: "override", input: [{ role: "user", content: [
+      { type: "input_text", text: "Summarize" }, { type: "input_audio", audio_url: `data:audio/mpeg;base64,${encoded}` },
     ] }] },
   })
   await run()
@@ -74,11 +78,17 @@ test("CommonJS setup registers the V2 tool and returns text parts only", async (
     tool: { transform: fn => fn({ add: tool => { definition = tool } }) } })
   assert.equal(definition.name, "listen_audio")
   writeFileSync(join(root, "test.wav"), Buffer.from("RIFF fixture"))
-  reply.body.choices[0].message.content = [{ type: "text", text: "a" }, { type: "audio", data: encoded },
-    { type: "text", text: "b" }]
+  reply.body.output = [
+    { type: "reasoning", content: [{ type: "output_text", text: "private" }] },
+    message("a"), { type: "message", role: "assistant", content: [
+      { type: "audio", data: encoded }, { type: "output_text", text: "b" }, { type: "output_text", text: "c" },
+    ] },
+  ]
   const result = await definition.execute({ filePath: "test.wav" }, { signal: new AbortController().signal })
-  assert.deepEqual(result, { content: "a\nb" })
-  assert.equal(requests[0].body.messages[0].content[1].input_audio.format, "wav")
+  assert.deepEqual(result, { content: "a\nb\nc" })
+  assert.deepEqual(requests[0].body.input[0].content[1], {
+    type: "input_audio", audio_url: `data:audio/wav;base64,${Buffer.from("RIFF fixture").toString("base64")}`,
+  })
 })
 
 test("uses the selected compatible provider, resolves env references and preserves model slashes", async (t) => {
@@ -122,7 +132,7 @@ test("400 and 422 preserve the relay reason without exposing echoed input or key
     })
   }
   reply.status = 200
-  reply.body = { choices: [{ message: { content: `echo ${encoded} env-secret`, audio: { data: encoded } } }] }
+  reply.body = { output: [message(`echo data:audio/mpeg;base64,${encoded} env-secret`)] }
   const text = await run()
   assert.ok(!text.includes(encoded) && !text.includes("env-secret"))
 })
@@ -150,9 +160,23 @@ test("missing ffmpeg leaves no temporary files and does not affect native inputs
   assert.equal(await run(), "hello")
 })
 
+test("a failed Responses request reports the sanitized error without retrying another endpoint", async (t) => {
+  const { run, reply, requests } = await fixture(t)
+  reply.body = { status: "failed", error: { message: `audio rejected ${encoded} env-secret` }, output: [] }
+  await assert.rejects(run(), error => {
+    assert.match(error.message, /audio rejected/)
+    assert.ok(!error.message.includes(encoded) && !error.message.includes("env-secret"))
+    return true
+  })
+  reply.status = 404
+  reply.body = { error: { message: "endpoint unavailable" } }
+  await assert.rejects(run(), /404.*endpoint unavailable/)
+  assert.deepEqual(requests.map(r => r.path), ["/custom/v1/responses", "/custom/v1/responses"])
+})
+
 test("a response without text never exposes audio attachments or the raw body", async (t) => {
   const { run, reply } = await fixture(t)
-  reply.body = { choices: [{ message: { content: null, audio: { data: encoded } } }] }
+  reply.body = { output: [{ type: "message", content: [{ type: "audio", data: encoded }] }] }
   await assert.rejects(run(), error => {
     assert.match(error.message, /No text/)
     assert.ok(!error.message.includes(encoded))
@@ -166,7 +190,7 @@ test("wrapped and truncated Base64 echoes are removed from text and errors", asy
   writeFileSync(join(root, "recording.wav"), bytes)
   const data = bytes.toString("base64")
   const wrapped = data.match(/.{1,76}/g).join("\n")
-  reply.body.choices[0].message.content = `transcript\n${wrapped}`
+  reply.body.output = [message(`transcript\n${wrapped}`)]
   const result = await run({ filePath: "recording.wav" })
   assert.match(result, /transcript/)
   assert.ok(!result.includes(data.slice(0, 24)))
@@ -188,8 +212,8 @@ test("ffmpeg creates mono 16 kHz MP3 and cleans temporary files on success and f
   const before = readdirSync(root)
   await run({ filePath })
   assert.deepEqual(readdirSync(root), before)
-  const { format, data } = requests[0].body.messages[0].content[1].input_audio
-  assert.equal(format, "mp3")
+  const [prefix, data] = requests[0].body.input[0].content[1].audio_url.split(",")
+  assert.equal(prefix, "data:audio/mpeg;base64")
   const probe = spawnSync("ffmpeg", ["-hide_banner", "-i", "pipe:0", "-f", "null", "-"], { input: Buffer.from(data, "base64") })
   assert.match(probe.stderr.toString(), /Audio: mp3.*16000 Hz, mono/)
   reply.status = 422

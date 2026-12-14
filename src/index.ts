@@ -5,7 +5,7 @@ import { withAudio, type FileContext } from "./audio.js"
 import { complete } from "./client.js"
 import { packageName, resolveConfig } from "./config.js"
 
-const description = "Listen to a local audio or video file via the configured audio provider. Returns only text. Use for transcription, summary or questions about its contents."
+const description = "Listen to a local audio or video file via the configured Responses API. Returns only text. Use for transcription, summary or questions about its contents."
 const args = {
   filePath: tool.schema.string().min(1).describe("Local path, absolute or relative to the project directory"),
   prompt: tool.schema.string().optional().describe("What to extract or analyze, including the desired language"),
