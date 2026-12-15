@@ -82,7 +82,7 @@ npm run check
 npm pack --dry-run
 ```
 
-For a first release, run `npm login` and `npm publish --access public`, then configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the GitHub owner, repository and `publish.yml`, with publish permission and no environment name. Alternatively, add a granular publish-capable `NPM_TOKEN` under GitHub Actions secrets to bootstrap from a tag. Use a public GitHub repository for provenance. A matching version tag triggers the build, tests and npm publish. Each version can be published once.
+Releases use [npm trusted publishing (OIDC)](https://docs.npmjs.com/trusted-publishers/): no `NPM_TOKEN` is stored. On npmjs.com, open the package's **Settings → Trusted Publishing** and add a trusted publisher with the GitHub owner (`ordinarykai`), repository (`opencode-openai-audio`), workflow file `publish.yml`, and no environment name; allow `npm publish`. The workflow mints an OIDC token (`id-token: write`) and publishes with provenance from a public repository. A tag matching the package version (e.g. `v2.1.0`) triggers the build, tests and publish. Each version can be published only once.
 
 ```sh
 # After the initial release, start from a clean main branch

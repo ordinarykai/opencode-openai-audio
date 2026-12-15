@@ -88,7 +88,7 @@ npm run check
 npm pack --dry-run
 ```
 
-首次发布可在本地 `npm login` 后执行 `npm publish --access public`。随后在 npm 包的 **Trusted Publisher** 设置中绑定 GitHub 用户或组织、仓库和 `publish.yml`，授权 `npm publish`，环境名留空。也可在 GitHub 仓库的 Actions Secrets 中配置具备发布权限的细粒度 `NPM_TOKEN`，由工作流完成首发。推送匹配 `package.json` 版本的 Git Tag 即可触发发布。同一版本只能发布一次。
+发布使用 [npm Trusted Publishing（OIDC）](https://docs.npmjs.com/trusted-publishers/)，无需存储 `NPM_TOKEN`。在 npmjs.com 打开包的 **Settings → Trusted Publishing**，添加可信发布者：GitHub 用户或组织（`ordinarykai`）、仓库（`opencode-openai-audio`）、工作流文件 `publish.yml`，环境名留空，并允许 `npm publish`。工作流通过 `id-token: write` 获取 OIDC 令牌，从公开仓库带 provenance 发布。推送与 `package.json` 版本匹配的 Git Tag（如 `v2.1.0`）即触发构建、测试与发布。同一版本只能发布一次。
 
 ```sh
 # 首次发布后，从干净的 main 分支开始
