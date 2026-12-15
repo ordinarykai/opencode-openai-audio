@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -23,6 +25,13 @@ jobs:
           expected="v$(node -p 'require("./package.json").version')"
           if [ "$GITHUB_REF_NAME" != "$expected" ]; then
             echo "Expected $expected, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+      - name: Check release tag is on main
+        run: |
+          git fetch origin main --no-tags
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "Release tag $GITHUB_REF_NAME must point to a commit on origin/main"
             exit 1
           fi
       - name: Install ffmpeg for integration tests

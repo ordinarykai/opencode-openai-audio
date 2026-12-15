@@ -88,10 +88,13 @@ npm run check
 npm pack --dry-run
 ```
 
-发布使用 [npm Trusted Publishing（OIDC）](https://docs.npmjs.com/trusted-publishers/)，无需存储 `NPM_TOKEN`。在 npmjs.com 打开包的 **Settings → Trusted Publishing**，添加可信发布者：GitHub 用户或组织（`ordinarykai`）、仓库（`opencode-openai-audio`）、工作流文件 `publish.yml`，环境名留空，并允许 `npm publish`。工作流通过 `id-token: write` 获取 OIDC 令牌，从公开仓库带 provenance 发布。推送与 `package.json` 版本匹配的 Git Tag（如 `v2.1.0`）即触发构建、测试与发布。同一版本只能发布一次。
+发布使用 [npm Trusted Publishing（OIDC）](https://docs.npmjs.com/trusted-publishers/)，无需存储 `NPM_TOKEN`。在 npmjs.com 打开包的 **Settings → Trusted Publishing**，添加可信发布者：GitHub 用户或组织（`ordinarykai`）、仓库（`opencode-openai-audio`）、工作流文件 `publish.yml`，环境名留空，并允许 `npm publish`。工作流通过 `id-token: write` 获取 OIDC 令牌，从公开仓库带 provenance 发布。
+
+发布改动从最新的 `main` 新建功能或修复分支完成，检查通过后合并回 `main`。在 `main` 的最终提交上创建与 `package.json` 版本匹配的带注释 Git Tag（如 `v2.1.1`）并推送；工作流会先确认 tag 提交属于 `origin/main`，再构建、测试与发布。同一版本只能发布一次。
 
 ```sh
-# 首次发布后，从干净的 main 分支开始
-npm version patch
-git push origin main --follow-tags
+git switch main
+git pull --ff-only origin main
+git tag -a v2.1.1 -m "release: v2.1.1"
+git push origin v2.1.1
 ```
