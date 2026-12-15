@@ -27,6 +27,19 @@ async function fixture(t) {
     let body = ""
     for await (const chunk of req) body += chunk
     requests.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(body) })
+    if (reply.sse) {
+      res.writeHead(200, { "content-type": "text/event-stream", "transfer-encoding": "chunked" })
+      if (reply.sse === "failed") {
+        res.write(`event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", error: { message: `audio rejected ${encoded} env-secret` } })}\n\n`)
+      } else {
+        for (const delta of reply.sse.deltas) {
+          res.write(`event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta })}\n\n`)
+        }
+        res.write(`event: response.completed\ndata: ${JSON.stringify({ type: "response.completed" })}\n\n`)
+      }
+      res.end()
+      return
+    }
     res.writeHead(reply.status, { "content-type": "application/json" })
     res.end(JSON.stringify(reply.body))
   })
@@ -58,7 +71,7 @@ test("ESM server submits inline MP3 to Responses with the call-specific model", 
   assert.equal(await run({ prompt: "Summarize", model: "override" }), "hello")
   assert.deepEqual(requests[0], {
     path: "/custom/v1/responses", auth: "Bearer file-secret",
-    body: { model: "override", input: [{ role: "user", content: [
+    body: { model: "override", stream: true, input: [{ role: "user", content: [
       { type: "input_text", text: "Summarize" }, { type: "input_audio", audio_url: `data:audio/mpeg;base64,${encoded}` },
     ] }] },
   })
@@ -222,4 +235,22 @@ test("ffmpeg creates mono 16 kHz MP3 and cleans temporary files on success and f
   writeFileSync(filePath, "invalid flac")
   await assert.rejects(run({ filePath }), /ffmpeg/i)
   assert.deepEqual(readdirSync(root), before)
+})
+
+test("stream:true SSE output_text deltas join into the transcript and send the stream flag", async (t) => {
+  const { run, requests, reply } = await fixture(t)
+  reply.sse = { deltas: ["he", "llo", " stream"] }
+  assert.equal(await run({ prompt: "Summarize" }), "hello stream")
+  assert.equal(requests[0].body.stream, true)
+  assert.equal(requests[0].path, "/custom/v1/responses")
+})
+
+test("SSE failed events surface sanitized errors", async (t) => {
+  const { run, reply } = await fixture(t)
+  reply.sse = "failed"
+  await assert.rejects(run(), error => {
+    assert.match(error.message, /audio rejected/)
+    assert.ok(!error.message.includes(encoded) && !error.message.includes("env-secret"))
+    return true
+  })
 })

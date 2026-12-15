@@ -69,7 +69,7 @@ Ask OpenCode to “Use listen_audio on `./meeting.m4a` and list the decisions an
 - **401, 403 or 404** — Check the key in the server's environment, model permissions and API prefix. Supply the base URL without `/responses`.
 - **No text in the response** — Check for a `message` with `output_text` content in the `output` array. The plugin reports errors directly and only calls `/responses`.
 - **Conversion fails** — Run `ffmpeg -version`, check for an audio track and the `libmp3lame` encoder. Converted audio uses temporary mono 16 kHz MP3 files, removed on success, errors or cancellation.
-- **Large files and timeouts** — The full audio is encoded in memory. Base64 adds roughly one third to the upload size. Trim long audio to fit the provider limit and the five-minute request timeout.
+- **Large files and timeouts** — The full audio is encoded in memory. Base64 adds roughly one third to the upload size. Long requests use `stream: true` so the connection keeps producing data and avoids gateway idle timeouts (e.g. Cloudflare 524); the client-side fallback timeout is five minutes. If the relay does not support streaming, trim the audio to fit the provider limit.
 - **Tool missing** — Check that the npm package has been published, the host version is compatible and the plugin appears in the active configuration. Inspect OpenCode's plugin logs.
 
 ## Release
