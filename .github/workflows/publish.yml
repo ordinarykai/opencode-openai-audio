@@ -34,6 +34,6 @@ jobs:
       - name: Set the repository used for npm provenance
         run: npm pkg set repository.type=git "repository.url=git+https://github.com/${GITHUB_REPOSITORY}.git"
       - name: Publish the tested build
+        # Uses npm Trusted Publishing (OIDC). No NPM_TOKEN needed; configure the
+        # trusted publisher on npmjs.com for this repo and publish.yml workflow.
         run: npm publish --ignore-scripts --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
